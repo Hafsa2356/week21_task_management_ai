@@ -1,9 +1,16 @@
 import OpenAI from "openai";
 
-// Initialize OpenAI client
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+// Initialize OpenAI client only if API key exists
+let openai = null;
+try {
+  if (process.env.OPENAI_API_KEY) {
+    openai = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+    });
+  }
+} catch (err) {
+  openai = null;
+}
 
 /**
  * Extract and parse task data from AI response
@@ -71,45 +78,72 @@ export function extractTaskFromAIResponse(responseContent) {
  * @returns {Object} Parsed and validated task data
  */
 export async function generateTaskWithAI(prompt) {
-  // TODO: STUDENT TASK - Complete this function to generate tasks using AI
-  //
-  // Instructions:
-  // 1. Check if the OpenAI API key is configured in environment variables
-  //    - Use process.env.OPENAI_API_KEY
-  //    - Throw an error if not configured
-  //
-  // 2. Create a system prompt that tells the AI what to do:
-  //    - Explain that it's a task management assistant
-  //    - Ask it to create a task with subtasks based on the user's description
-  //    - Specify the JSON format it should respond with
-  //    - Include guidelines for creating good tasks and subtasks
-  //
-  // 3. Create a user prompt that includes the user's task description
-  //    - Use the 'prompt' parameter passed to this function
-  //
-  // 4. Call the OpenAI API using the openai client:
-  //    - Use model: "gpt-3.5-turbo"
-  //    - Include both system and user messages
-  //    - Set temperature to 0.7 for balanced creativity
-  //    - Set max_tokens to 1000
-  //
-  // 5. Extract the response content from the API call
-  //    - Access completion.choices[0]?.message?.content
-  //    - Check if response exists, throw error if not
-  //
-  // 6. Use the extractTaskFromAIResponse function to parse and validate the response
-  //    - This function is already implemented for you
-  //    - Pass the responseContent to it
-  //
-  // 7. Return the parsed task data
-  //
-  // 8. Handle errors appropriately
-  //    - Wrap everything in a try-catch block
-  //    - Throw meaningful error messages
-  //
+  try {
+    // 1. Check if the OpenAI API key is configured
+    if (!process.env.OPENAI_API_KEY) {
+      throw new Error("OpenAI API key is not configured in environment variables.");
+    }
 
+    // 2. Create system prompt
+    const systemPrompt = `
+      You are a helpful task management assistant.
+      Create a task based on the user's description, including subtasks if appropriate.
+      Respond ONLY with a single JSON object in the following format:
+      {
+        "title": "Task title",
+        "description": "Task description",
+        "priority": "low|medium|high",
+        "status": "pending|in progress|completed",
+        "subtasks": [
+          {
+            "title": "Subtask title",
+            "description": "Subtask description",
+            "completed": false
+          }
+        ]
+      }
+      Guidelines:
+      - Make the task title clear and concise.
+      - Write a helpful description.
+      - Add relevant subtasks if the task can be broken down.
+      - Do not include any text outside the JSON object.
+    `;
 
-  throw new Error(
-    "TODO: Complete the generateTaskWithAI function - see instructions above"
-  );
+    // 4. Call OpenAI API
+    if (!openai) {
+      throw new Error("OpenAI client is not initialized due to missing API key.");
+    }
+    const completion = await openai.chat.completions.create({
+      model: "gpt-3.5-turbo",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: prompt }
+      ],
+      temperature: 0.7,
+      max_tokens: 1000
+    });
+
+    // 5. Extract response content safely
+    let responseContent = "";
+    if (
+      completion &&
+      Array.isArray(completion.choices) &&
+      completion.choices.length > 0 &&
+      completion.choices[0].message &&
+      typeof completion.choices[0].message.content === "string"
+    ) {
+      responseContent = completion.choices[0].message.content;
+    } else {
+      throw new Error("No response received from OpenAI.");
+    }
+
+    // 6. Parse and validate response
+    const taskData = extractTaskFromAIResponse(responseContent);
+
+    // 7. Return parsed task data
+    return taskData;
+  } catch (error) {
+    // 8. Handle errors
+    throw new Error(`Failed to generate task with AI: ${error.message}`);
+  }
 }
